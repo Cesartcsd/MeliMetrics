@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: melimetrics-pipeline
+    runtime: docker
+    dockerfilePath: ./pipeline/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    plan: free
+    envVars:
+      - key: MELIMETRICS_ENV
+        value: production
+      - key: MELIMETRICS_MELI_PROVIDER
+        value: synthetic
+      - key: MELIMETRICS_DATABASE_URL
+        sync: false
+      - key: MELIMETRICS_INTERNAL_HMAC_KEY
+        sync: false
+      - key: MELIMETRICS_TOKEN_BROKER_URL
+        sync: false
