@@ -99,6 +99,18 @@ class BatchRunner:
                 requestId=request_id,
             )
         except MeliApiError as error:
+            self._logger.warning(
+                "meli_request_failed",
+                extra={
+                    "event": {
+                        "requestId": request_id,
+                        "jobId": str(job.id),
+                        "errorCode": error.code,
+                        "upstreamStatus": error.status_code,
+                        "upstreamCode": error.upstream_code,
+                    }
+                },
+            )
             result_status: Literal["retry_wait", "failed"] = (
                 "retry_wait" if error.retryable else "failed"
             )

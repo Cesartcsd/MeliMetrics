@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 import secrets
 from collections.abc import AsyncIterator, Callable, Mapping
 from dataclasses import dataclass
@@ -32,12 +33,14 @@ class MeliApiError(RuntimeError):
         retryable: bool,
         status_code: int | None = None,
         retry_after_seconds: float | None = None,
+        upstream_code: str | None = None,
     ) -> None:
         super().__init__(code)
         self.code = code
         self.retryable = retryable
         self.status_code = status_code
         self.retry_after_seconds = retry_after_seconds
+        self.upstream_code = upstream_code
 
 
 class MeliProvider(Protocol):
@@ -136,10 +139,12 @@ class MeliClient:
                         )
                         continue
                     if 400 <= response.status_code < 500:
+                        upstream_code = await self._upstream_error_code(response)
                         raise MeliApiError(
                             f"meli_http_{response.status_code}",
                             retryable=False,
                             status_code=response.status_code,
+                            upstream_code=upstream_code,
                         )
                     if response.status_code == 204:
                         raise MeliApiError(
@@ -174,6 +179,28 @@ class MeliClient:
                     raise MeliApiError("meli_timeout", retryable=True) from error
                 await self._sleep(self._delay(attempt))
         raise AssertionError("unreachable")
+
+    async def _upstream_error_code(self, response: httpx.Response) -> str | None:
+        try:
+            payload = json.loads(await self._read_limited(response))
+        except (MeliApiError, UnicodeDecodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict):
+            return None
+
+        candidates = [payload.get("code"), payload.get("error")]
+        causes = payload.get("cause")
+        if isinstance(causes, list):
+            candidates.extend(
+                cause.get("code") for cause in causes if isinstance(cause, dict)
+            )
+        for candidate in candidates:
+            if not isinstance(candidate, str):
+                continue
+            normalized = re.sub(r"[^A-Za-z0-9_.-]+", "_", candidate).strip("_.-").upper()
+            if normalized and len(normalized) <= 64:
+                return normalized
+        return None
 
     async def _read_limited(self, response: httpx.Response) -> bytes:
         content_length = response.headers.get("Content-Length")
