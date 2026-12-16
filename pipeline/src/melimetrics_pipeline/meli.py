@@ -17,6 +17,7 @@ from .broker import AccessTokenBroker, EdgeTokenBroker, SyntheticAccessTokenBrok
 from .collection import MeliCollectedRecord, SyncCheckpoint
 from .config import Settings
 from .contracts import SyncDomain
+from .logging import log_sync_stage
 from .meli_models import MeliHttpResult
 from .meli_models.common import JsonValue
 from .models import Page
@@ -105,6 +106,7 @@ class MeliClient:
         params: Mapping[str, str] | None = None,
     ) -> MeliHttpResult:
         self._validate_path(path)
+        stage = {"/users/me": "identity", "/orders/search": "orders_search"}.get(path)
         for attempt in range(1, self._max_attempts + 1):
             try:
                 async with self._client.stream(
@@ -115,6 +117,8 @@ class MeliClient:
                     follow_redirects=False,
                     timeout=self._timeout,
                 ) as response:
+                    if stage is not None:
+                        log_sync_stage(stage, response.status_code, endpoint=path, attempt=attempt)
                     retry_after = self._retry_after(response.headers.get("Retry-After"))
                     if 300 <= response.status_code < 400:
                         raise MeliApiError(

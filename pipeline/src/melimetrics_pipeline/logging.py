@@ -2,8 +2,22 @@ import json
 import logging
 import re
 from collections.abc import Mapping
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+sync_log_context: ContextVar[dict[str, str] | None] = ContextVar("sync_log_context", default=None)
+
+
+def log_sync_stage(stage: str, status: int | None, **details: str | int | None) -> None:
+    context = sync_log_context.get()
+    if context is None or context["domain"] != "orders":
+        return
+    logger = logging.getLogger("melimetrics.pipeline")
+    level = logging.WARNING if status is None or status >= 400 else logging.INFO
+    logger.log(level, "meli_sync_stage", extra={"event": {
+        **context, "stage": stage, "httpStatus": status, **details,
+    }})
 
 
 class JsonFormatter(logging.Formatter):

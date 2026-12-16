@@ -6,6 +6,7 @@ from typing import Literal
 from uuid import uuid4
 
 from .db import JobStore
+from .logging import sync_log_context
 from .meli import MeliApiError, MeliProvider
 from .models import BatchResult, Page, SyncJob
 from .transformation import DefaultMeliPageTransformer, MeliPageTransformer
@@ -72,6 +73,9 @@ class BatchRunner:
             extra={"event": {"requestId": request_id, "jobId": str(job.id), "domain": job.domain}},
         )
         heartbeat = asyncio.create_task(self._heartbeat(job))
+        log_context = sync_log_context.set({
+            "requestId": request_id, "jobId": str(job.id), "domain": job.domain,
+        })
         try:
             processed = await asyncio.wait_for(
                 self._consume(job), timeout=self._limits.deadline_seconds
@@ -150,6 +154,7 @@ class BatchRunner:
                 requestId=request_id,
             )
         finally:
+            sync_log_context.reset(log_context)
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
 
