@@ -117,7 +117,9 @@ class BatchRunner:
             if error.retryable:
                 await self._store.defer(job, error.code, 60)
             else:
-                await self._store.finish(job, result_status, error.code)
+                await self._store.finish(
+                    job, result_status, error.code, error_detail=error.upstream_code
+                )
             return BatchResult(
                 status=result_status,
                 jobId=job.id,

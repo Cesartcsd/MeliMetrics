@@ -26,7 +26,10 @@ class JobStore(Protocol):
     ) -> bool: ...
     async def persist_page(self, job: SyncJob, page: PersistencePage) -> bool: ...
     async def defer(self, job: SyncJob, error_code: str, delay_seconds: int) -> bool: ...
-    async def finish(self, job: SyncJob, status: str, error_code: str | None = None) -> bool: ...
+    async def finish(
+        self, job: SyncJob, status: str, error_code: str | None = None,
+        error_detail: str | None = None,
+    ) -> bool: ...
 
 
 def _job_from_row(row: Mapping[str, object] | None) -> SyncJob | None:
@@ -160,20 +163,24 @@ class AsyncpgJobStore:
                 )
             )
 
-    async def finish(self, job: SyncJob, status: str, error_code: str | None = None) -> bool:
+    async def finish(
+        self, job: SyncJob, status: str, error_code: str | None = None,
+        error_detail: str | None = None,
+    ) -> bool:
         assert job.owner_id is not None and job.fencing_token is not None
         async with self._connection_pool.acquire() as connection:
             return bool(
                 await connection.fetchval(
                     (
                         "select public.pipeline_finish_sync_job("
-                        "$1, $2, $3, $4::public.sync_job_status, $5)"
+                        "$1, $2, $3, $4::public.sync_job_status, $5, $6)"
                     ),
                     job.id,
                     job.owner_id,
                     job.fencing_token,
                     status,
                     error_code,
+                    error_detail,
                 )
             )
 
